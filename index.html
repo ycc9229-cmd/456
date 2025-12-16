@@ -1,0 +1,634 @@
+<!doctype html>
+<html lang="zh-TW" class="h-full">
+ <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>太空射擊遊戲</title>
+  <script src="/_sdk/element_sdk.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    body {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    
+    .game-container {
+      position: relative;
+      overflow: hidden;
+    }
+    
+    .player {
+      position: absolute;
+      width: 70px;
+      height: 70px;
+      bottom: 20px;
+      transition: left 0.05s linear;
+      font-size: 70px;
+    }
+    
+    .bullet {
+      position: absolute;
+      width: 4px;
+      height: 15px;
+      background: #fbbf24;
+      border-radius: 2px;
+    }
+    
+    .enemy {
+      position: absolute;
+      width: 40px;
+      height: 40px;
+    }
+    
+    .gift-box {
+      position: absolute;
+      width: 45px;
+      height: 45px;
+      font-size: 45px;
+      animation: float 2s ease-in-out infinite;
+    }
+    
+    @keyframes float {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-10px); }
+    }
+    
+    .explosion {
+      position: absolute;
+      font-size: 30px;
+      pointer-events: none;
+      animation: explode 0.5s ease-out;
+    }
+    
+    @keyframes explode {
+      0% { transform: scale(0); opacity: 1; }
+      100% { transform: scale(2); opacity: 0; }
+    }
+  </style>
+  <style>@view-transition { navigation: auto; }</style>
+  <script src="/_sdk/data_sdk.js" type="text/javascript"></script>
+ </head>
+ <body class="h-full">
+  <div id="app" class="h-full w-full flex flex-col" style="background-color: #1e1b4b;"><!-- 遊戲標題區 -->
+   <div class="text-center py-6">
+    <h1 id="gameTitle" class="text-5xl font-bold text-yellow-300 mb-2">🚀 太空射擊遊戲</h1>
+    <div id="scoreBoard" class="text-2xl font-semibold text-white hidden">
+     關卡: <span id="level">1</span> | 時間: <span id="timer">60</span>秒 | 分數: <span id="score">0</span> | 生命: <span id="lives">❤️❤️❤️</span> | 武器: <span id="weapon">Lv.1</span>
+    </div>
+   </div><!-- 遊戲區域 -->
+   <div id="gameArea" class="game-container flex-1 relative"><!-- 開始畫面 -->
+    <div id="startScreen" class="absolute inset-0 flex flex-col items-center justify-center bg-black bg-opacity-50">
+     <div class="text-center space-y-6">
+      <p class="text-xl text-yellow-200 mb-4">← ��� 移動 | 空白鍵射擊</p><button id="startButton" class="bg-yellow-400 hover:bg-yellow-500 text-gray-900 font-bold text-2xl px-12 py-4 rounded-lg transition-colors duration-200"> 開始遊戲 </button>
+     </div>
+    </div><!-- 關卡完成畫面 -->
+    <div id="levelCompleteScreen" class="absolute inset-0 flex-col items-center justify-center bg-black bg-opacity-70 hidden">
+     <div class="text-center space-y-6">
+      <h2 class="text-5xl font-bold text-green-400">關卡完成！🎉</h2>
+      <p class="text-3xl text-yellow-300">分數: <span id="levelScore">0</span></p><button id="nextLevelButton" class="bg-yellow-400 hover:bg-yellow-500 text-gray-900 font-bold text-2xl px-12 py-4 rounded-lg transition-colors duration-200"> 進入下一關 </button>
+     </div>
+    </div><!-- 遊戲結束畫面 -->
+    <div id="gameOverScreen" class="absolute inset-0 flex-col items-center justify-center bg-black bg-opacity-70 hidden">
+     <div class="text-center space-y-6">
+      <h2 class="text-5xl font-bold text-red-400">遊戲結束！</h2>
+      <p class="text-3xl text-yellow-300">最終分數: <span id="finalScore">0</span></p>
+      <p class="text-2xl text-white">到達關卡: <span id="finalLevel">1</span></p><button id="restartButton" class="bg-yellow-400 hover:bg-yellow-500 text-gray-900 font-bold text-2xl px-12 py-4 rounded-lg transition-colors duration-200"> 再玩一次 </button>
+     </div>
+    </div><!-- 玩家���船 -->
+    <div id="player" class="player">
+     🚀
+    </div>
+   </div>
+  </div>
+  <script>
+    const defaultConfig = {
+      game_title: "🚀 太空射擊遊戲",
+      start_button_text: "開始遊戲",
+      primary_color: "#fbbf24",
+      secondary_color: "#4c1d95",
+      text_color: "#fef3c7",
+      button_color: "#fbbf24",
+      button_hover_color: "#f59e0b"
+    };
+
+    let config = { ...defaultConfig };
+    
+    const gameState = {
+      isPlaying: false,
+      score: 0,
+      lives: 3,
+      playerX: 0,
+      bullets: [],
+      enemies: [],
+      giftBoxes: [],
+      keys: {},
+      enemySpawnTimer: 0,
+      giftBoxSpawnTimer: 0,
+      gameLoopId: null,
+      level: 1,
+      timeRemaining: 60,
+      timerInterval: null,
+      weaponLevel: 1,
+      bulletCount: 1,
+      weaponUpgradeTimer: null,
+      baseWeaponLevel: 1
+    };
+
+    const gameArea = document.getElementById('gameArea');
+    const player = document.getElementById('player');
+    const startScreen = document.getElementById('startScreen');
+    const levelCompleteScreen = document.getElementById('levelCompleteScreen');
+    const gameOverScreen = document.getElementById('gameOverScreen');
+    const startButton = document.getElementById('startButton');
+    const nextLevelButton = document.getElementById('nextLevelButton');
+    const restartButton = document.getElementById('restartButton');
+    const scoreBoard = document.getElementById('scoreBoard');
+    const scoreElement = document.getElementById('score');
+    const livesElement = document.getElementById('lives');
+    const levelElement = document.getElementById('level');
+    const timerElement = document.getElementById('timer');
+    const weaponElement = document.getElementById('weapon');
+    const levelScoreElement = document.getElementById('levelScore');
+    const finalScoreElement = document.getElementById('finalScore');
+    const finalLevelElement = document.getElementById('finalLevel');
+
+    function getLevelBackgroundColor(level) {
+      const colors = ['#1e1b4b', '#1e3a8a', '#7c2d12', '#4c1d95', '#164e63', '#991b1b', '#065f46', '#831843'];
+      return colors[(level - 1) % colors.length];
+    }
+
+    function updateUI() {
+      document.getElementById('gameTitle').textContent = config.game_title || defaultConfig.game_title;
+      document.getElementById('gameTitle').style.color = config.text_color || defaultConfig.text_color;
+      
+      startButton.textContent = config.start_button_text || defaultConfig.start_button_text;
+      startButton.style.backgroundColor = config.button_color || defaultConfig.button_color;
+      
+      restartButton.textContent = config.start_button_text || defaultConfig.start_button_text;
+      restartButton.style.backgroundColor = config.button_color || defaultConfig.button_color;
+      
+      nextLevelButton.style.backgroundColor = config.button_color || defaultConfig.button_color;
+      
+      document.getElementById('app').style.backgroundColor = getLevelBackgroundColor(gameState.level);
+    }
+
+    async function onConfigChange(newConfig) {
+      config = { ...config, ...newConfig };
+      updateUI();
+    }
+
+    function initGame() {
+      const rect = gameArea.getBoundingClientRect();
+      gameState.playerX = rect.width / 2 - 35;
+      player.style.left = gameState.playerX + 'px';
+      gameState.score = 0;
+      gameState.lives = 3;
+      gameState.level = 1;
+      gameState.weaponLevel = 1;
+      gameState.baseWeaponLevel = 1;
+      gameState.bulletCount = 1;
+      gameState.bullets = [];
+      gameState.enemies = [];
+      gameState.giftBoxes = [];
+      gameState.enemySpawnTimer = 0;
+      gameState.giftBoxSpawnTimer = 0;
+      gameState.timeRemaining = 60;
+      if (gameState.weaponUpgradeTimer) {
+        clearTimeout(gameState.weaponUpgradeTimer);
+        gameState.weaponUpgradeTimer = null;
+      }
+      updateScore();
+      updateUI();
+    }
+    
+    function initLevel() {
+      const rect = gameArea.getBoundingClientRect();
+      gameState.playerX = rect.width / 2 - 35;
+      player.style.left = gameState.playerX + 'px';
+      gameState.bullets = [];
+      gameState.enemies = [];
+      gameState.giftBoxes = [];
+      gameState.enemySpawnTimer = 0;
+      gameState.giftBoxSpawnTimer = 0;
+      gameState.timeRemaining = 60;
+      gameState.weaponLevel = 1;
+      gameState.baseWeaponLevel = 1;
+      if (gameState.weaponUpgradeTimer) {
+        clearTimeout(gameState.weaponUpgradeTimer);
+        gameState.weaponUpgradeTimer = null;
+      }
+      updateScore();
+      updateUI();
+    }
+
+    function startGame() {
+      gameState.isPlaying = true;
+      startScreen.classList.add('hidden');
+      levelCompleteScreen.classList.add('hidden');
+      levelCompleteScreen.style.display = 'none';
+      gameOverScreen.classList.add('hidden');
+      gameOverScreen.style.display = 'none';
+      scoreBoard.classList.remove('hidden');
+      initGame();
+      startTimer();
+      gameLoop();
+    }
+    
+    function startNextLevel() {
+      gameState.level++;
+      gameState.isPlaying = true;
+      levelCompleteScreen.classList.add('hidden');
+      levelCompleteScreen.style.display = 'none';
+      initLevel();
+      startTimer();
+      gameLoop();
+    }
+    
+    function startTimer() {
+      if (gameState.timerInterval) {
+        clearInterval(gameState.timerInterval);
+      }
+      gameState.timerInterval = setInterval(() => {
+        if (gameState.isPlaying) {
+          gameState.timeRemaining--;
+          timerElement.textContent = gameState.timeRemaining;
+          if (gameState.timeRemaining <= 0) {
+            completeLevel();
+          }
+        }
+      }, 1000);
+    }
+    
+    function completeLevel() {
+      gameState.isPlaying = false;
+      if (gameState.gameLoopId) {
+        cancelAnimationFrame(gameState.gameLoopId);
+      }
+      if (gameState.timerInterval) {
+        clearInterval(gameState.timerInterval);
+      }
+      levelScoreElement.textContent = gameState.score;
+      levelCompleteScreen.style.display = 'flex';
+      levelCompleteScreen.classList.remove('hidden');
+    }
+
+    function endGame() {
+      gameState.isPlaying = false;
+      if (gameState.gameLoopId) {
+        cancelAnimationFrame(gameState.gameLoopId);
+      }
+      if (gameState.timerInterval) {
+        clearInterval(gameState.timerInterval);
+      }
+      finalScoreElement.textContent = gameState.score;
+      finalLevelElement.textContent = gameState.level;
+      gameOverScreen.style.display = 'flex';
+      gameOverScreen.classList.remove('hidden');
+    }
+
+    function updateScore() {
+      scoreElement.textContent = gameState.score;
+      const hearts = '❤️'.repeat(gameState.lives);
+      livesElement.textContent = hearts;
+      levelElement.textContent = gameState.level;
+      timerElement.textContent = gameState.timeRemaining;
+      weaponElement.textContent = `Lv.${gameState.weaponLevel}`;
+    }
+
+    function shootBullet() {
+      const rect = gameArea.getBoundingClientRect();
+      const centerX = gameState.playerX + 35;
+      
+      if (gameState.weaponLevel === 1) {
+        // 單發子彈
+        createBullet(centerX - 2, rect.height - 90, 0);
+      } else if (gameState.weaponLevel === 2) {
+        // 三發子彈
+        createBullet(centerX - 2, rect.height - 90, 0);
+        createBullet(centerX - 12, rect.height - 90, -2);
+        createBullet(centerX + 8, rect.height - 90, 2);
+      } else if (gameState.weaponLevel === 3) {
+        // 五發子彈
+        createBullet(centerX - 2, rect.height - 90, 0);
+        createBullet(centerX - 12, rect.height - 90, -3);
+        createBullet(centerX + 8, rect.height - 90, 3);
+        createBullet(centerX - 22, rect.height - 90, -5);
+        createBullet(centerX + 18, rect.height - 90, 5);
+      }
+    }
+    
+    function createBullet(x, y, xSpeed) {
+      const bullet = document.createElement('div');
+      bullet.className = 'bullet';
+      bullet.style.left = x + 'px';
+      bullet.style.bottom = (document.getElementById('gameArea').getBoundingClientRect().height - y) + 'px';
+      bullet.style.backgroundColor = config.primary_color || defaultConfig.primary_color;
+      gameArea.appendChild(bullet);
+      gameState.bullets.push({
+        element: bullet,
+        x: x,
+        y: y,
+        xSpeed: xSpeed
+      });
+    }
+
+    function spawnEnemy() {
+      const rect = gameArea.getBoundingClientRect();
+      const enemy = document.createElement('div');
+      enemy.className = 'enemy';
+      enemy.textContent = '👾';
+      enemy.style.fontSize = '40px';
+      const x = Math.random() * (rect.width - 40);
+      enemy.style.left = x + 'px';
+      enemy.style.top = '0px';
+      gameArea.appendChild(enemy);
+      gameState.enemies.push({
+        element: enemy,
+        x: x,
+        y: 0
+      });
+    }
+    
+    function spawnGiftBox() {
+      const rect = gameArea.getBoundingClientRect();
+      const giftBox = document.createElement('div');
+      giftBox.className = 'gift-box';
+      giftBox.textContent = '🎁';
+      const x = Math.random() * (rect.width - 45);
+      giftBox.style.left = x + 'px';
+      giftBox.style.top = '0px';
+      gameArea.appendChild(giftBox);
+      gameState.giftBoxes.push({
+        element: giftBox,
+        x: x,
+        y: 0
+      });
+    }
+
+    function createExplosion(x, y) {
+      const explosion = document.createElement('div');
+      explosion.className = 'explosion';
+      explosion.textContent = '💥';
+      explosion.style.left = x + 'px';
+      explosion.style.top = y + 'px';
+      gameArea.appendChild(explosion);
+      setTimeout(() => explosion.remove(), 500);
+    }
+
+    function checkCollision(rect1, rect2) {
+      return !(rect1.right < rect2.left || 
+               rect1.left > rect2.right || 
+               rect1.bottom < rect2.top || 
+               rect1.top > rect2.bottom);
+    }
+
+    function gameLoop() {
+      if (!gameState.isPlaying) return;
+
+      const rect = gameArea.getBoundingClientRect();
+
+      // 移動玩家
+      if (gameState.keys['ArrowLeft'] && gameState.playerX > 0) {
+        gameState.playerX -= 5;
+      }
+      if (gameState.keys['ArrowRight'] && gameState.playerX < rect.width - 70) {
+        gameState.playerX += 5;
+      }
+      player.style.left = gameState.playerX + 'px';
+
+      // 移動子彈
+      for (let i = gameState.bullets.length - 1; i >= 0; i--) {
+        const bullet = gameState.bullets[i];
+        bullet.y -= 8;
+        bullet.x += bullet.xSpeed;
+        bullet.element.style.bottom = (rect.height - bullet.y) + 'px';
+        bullet.element.style.left = bullet.x + 'px';
+
+        if (bullet.y < 0 || bullet.x < 0 || bullet.x > rect.width) {
+          bullet.element.remove();
+          gameState.bullets.splice(i, 1);
+        }
+      }
+
+      // 生成敵人
+      gameState.enemySpawnTimer++;
+      if (gameState.enemySpawnTimer > 60) {
+        spawnEnemy();
+        gameState.enemySpawnTimer = 0;
+      }
+      
+      // 生成禮物盒（第二關開始）
+      if (gameState.level >= 2) {
+        gameState.giftBoxSpawnTimer++;
+        if (gameState.giftBoxSpawnTimer > 300) {
+          spawnGiftBox();
+          gameState.giftBoxSpawnTimer = 0;
+        }
+      }
+
+      // 移動敵人並檢測碰撞
+      for (let i = gameState.enemies.length - 1; i >= 0; i--) {
+        const enemy = gameState.enemies[i];
+        const enemySpeed = gameState.level === 1 ? 1 : 1 + (gameState.level - 1) * 0.5;
+        enemy.y += enemySpeed;
+        enemy.element.style.top = enemy.y + 'px';
+
+        // 敵人碰到底部（不扣血，直接移除）
+        if (enemy.y > rect.height) {
+          enemy.element.remove();
+          gameState.enemies.splice(i, 1);
+          continue;
+        }
+
+        // 檢測與玩家碰撞（扣血）
+        const enemyRect = enemy.element.getBoundingClientRect();
+        const playerRect = player.getBoundingClientRect();
+        
+        if (checkCollision(enemyRect, playerRect)) {
+          createExplosion(enemy.x, enemy.y);
+          enemy.element.remove();
+          gameState.enemies.splice(i, 1);
+          gameState.lives--;
+          updateScore();
+          if (gameState.lives <= 0) {
+            endGame();
+            return;
+          }
+          continue;
+        }
+
+        // 檢測子彈碰撞
+        for (let j = gameState.bullets.length - 1; j >= 0; j--) {
+          const bullet = gameState.bullets[j];
+          const bulletRect = bullet.element.getBoundingClientRect();
+
+          if (checkCollision(bulletRect, enemyRect)) {
+            createExplosion(enemy.x, enemy.y);
+            enemy.element.remove();
+            gameState.enemies.splice(i, 1);
+            bullet.element.remove();
+            gameState.bullets.splice(j, 1);
+            gameState.score += 10;
+            updateScore();
+            break;
+          }
+        }
+      }
+      
+      // 移動禮物盒並檢測碰撞
+      for (let i = gameState.giftBoxes.length - 1; i >= 0; i--) {
+        const giftBox = gameState.giftBoxes[i];
+        giftBox.y += 0.8;
+        giftBox.element.style.top = giftBox.y + 'px';
+
+        // 禮物盒碰到底部
+        if (giftBox.y > rect.height) {
+          giftBox.element.remove();
+          gameState.giftBoxes.splice(i, 1);
+          continue;
+        }
+
+        // 檢測子彈碰撞
+        const giftBoxRect = giftBox.element.getBoundingClientRect();
+        for (let j = gameState.bullets.length - 1; j >= 0; j--) {
+          const bullet = gameState.bullets[j];
+          const bulletRect = bullet.element.getBoundingClientRect();
+
+          if (checkCollision(bulletRect, giftBoxRect)) {
+            createExplosion(giftBox.x, giftBox.y);
+            giftBox.element.remove();
+            gameState.giftBoxes.splice(i, 1);
+            bullet.element.remove();
+            gameState.bullets.splice(j, 1);
+            
+            // 武器升級（10秒限時）
+            if (gameState.weaponLevel < 3) {
+              gameState.weaponLevel++;
+              gameState.baseWeaponLevel = gameState.weaponLevel;
+              updateScore();
+              
+              // 顯示升級提示
+              const upgradeText = document.createElement('div');
+              upgradeText.textContent = '⚡ 武器升級！(10秒)';
+              upgradeText.style.position = 'absolute';
+              upgradeText.style.left = '50%';
+              upgradeText.style.top = '40%';
+              upgradeText.style.transform = 'translate(-50%, -50%)';
+              upgradeText.style.fontSize = '40px';
+              upgradeText.style.color = '#fbbf24';
+              upgradeText.style.fontWeight = 'bold';
+              upgradeText.style.zIndex = '1000';
+              upgradeText.style.animation = 'explode 1s ease-out';
+              gameArea.appendChild(upgradeText);
+              setTimeout(() => upgradeText.remove(), 1000);
+              
+              // 清除舊的計時器
+              if (gameState.weaponUpgradeTimer) {
+                clearTimeout(gameState.weaponUpgradeTimer);
+              }
+              
+              // 10秒後降回前一級
+              gameState.weaponUpgradeTimer = setTimeout(() => {
+                if (gameState.weaponLevel > 1) {
+                  gameState.weaponLevel--;
+                  gameState.baseWeaponLevel = gameState.weaponLevel;
+                  updateScore();
+                  
+                  // 顯示降級提示
+                  const downgradeText = document.createElement('div');
+                  downgradeText.textContent = '武器效果結束';
+                  downgradeText.style.position = 'absolute';
+                  downgradeText.style.left = '50%';
+                  downgradeText.style.top = '40%';
+                  downgradeText.style.transform = 'translate(-50%, -50%)';
+                  downgradeText.style.fontSize = '30px';
+                  downgradeText.style.color = '#fca5a5';
+                  downgradeText.style.fontWeight = 'bold';
+                  downgradeText.style.zIndex = '1000';
+                  downgradeText.style.animation = 'explode 1s ease-out';
+                  gameArea.appendChild(downgradeText);
+                  setTimeout(() => downgradeText.remove(), 1000);
+                }
+                gameState.weaponUpgradeTimer = null;
+              }, 10000);
+            }
+            
+            gameState.score += 50;
+            updateScore();
+            break;
+          }
+        }
+      }
+
+      gameState.gameLoopId = requestAnimationFrame(gameLoop);
+    }
+
+    // 事件監聽
+    document.addEventListener('keydown', (e) => {
+      gameState.keys[e.key] = true;
+      if (e.key === ' ' && gameState.isPlaying) {
+        e.preventDefault();
+        shootBullet();
+      }
+    });
+
+    document.addEventListener('keyup', (e) => {
+      gameState.keys[e.key] = false;
+    });
+
+    startButton.addEventListener('click', startGame);
+    nextLevelButton.addEventListener('click', startNextLevel);
+    restartButton.addEventListener('click', startGame);
+
+    // 初始��� SDK
+    if (window.elementSdk) {
+      window.elementSdk.init({
+        defaultConfig,
+        onConfigChange,
+        mapToCapabilities: (config) => ({
+          recolorables: [
+            {
+              get: () => config.primary_color || defaultConfig.primary_color,
+              set: (value) => {
+                config.primary_color = value;
+                window.elementSdk.setConfig({ primary_color: value });
+              }
+            },
+            {
+              get: () => config.secondary_color || defaultConfig.secondary_color,
+              set: (value) => {
+                config.secondary_color = value;
+                window.elementSdk.setConfig({ secondary_color: value });
+              }
+            },
+            {
+              get: () => config.text_color || defaultConfig.text_color,
+              set: (value) => {
+                config.text_color = value;
+                window.elementSdk.setConfig({ text_color: value });
+              }
+            },
+            {
+              get: () => config.button_color || defaultConfig.button_color,
+              set: (value) => {
+                config.button_color = value;
+                window.elementSdk.setConfig({ button_color: value });
+              }
+            }
+          ],
+          borderables: [],
+          fontEditable: undefined,
+          fontSizeable: undefined
+        }),
+        mapToEditPanelValues: (config) => new Map([
+          ['game_title', config.game_title || defaultConfig.game_title],
+          ['start_button_text', config.start_button_text || defaultConfig.start_button_text]
+        ])
+      });
+    }
+
+    updateUI();
+  </script>
+ <script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'9aeada28b584a35b',t:'MTc2NTg1MzIwNy4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
